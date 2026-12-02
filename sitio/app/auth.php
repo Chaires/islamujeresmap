@@ -28,15 +28,28 @@ function usuario_actual(): ?array
     return $u;
 }
 
+/**
+ * Deja el nombre de usuario en la forma en que se guarda: minúsculas, sin acentos ni espacios.
+ * Se usa igual al crear, al editar y al entrar, para que "José Pérez" y "jose.perez" no fallen.
+ */
+function normalizar_usuario(string $t): string
+{
+    $t = trim($t);
+    $ascii = function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $t) : false;
+    if (is_string($ascii) && $ascii !== '') $t = $ascii;
+    return strtolower((string) preg_replace('/[^A-Za-z0-9._@-]/', '', $t));
+}
+
 /** Devuelve el usuario o null. La primera vez crea el Superadmin con los datos de config.php. */
 function intentar_login(string $usuario, string $password): ?array
 {
-    $usuario = trim(mb_strtolower($usuario));
+    $escrito = trim(mb_strtolower($usuario));
+    $usuario = normalizar_usuario($usuario);
     $c = config();
     if (!coleccion('usuarios')) {
         $pwCfg = (string) ($c['admin_password'] ?? '');
         if ($pwCfg === '' || str_starts_with($pwCfg, 'CAMBIA')) return null;
-        if (hash_equals(mb_strtolower((string) $c['admin_usuario']), $usuario) && hash_equals($pwCfg, $password)) {
+        if (hash_equals(normalizar_usuario((string) $c['admin_usuario']), $usuario) && hash_equals($pwCfg, $password)) {
             return insertar('usuarios', [
                 'id' => nuevo_id('us'), 'nombre' => 'Superadmin', 'usuario' => $usuario, 'correo' => '', 'telefono' => '',
                 'rol' => 'superadmin', 'codigo' => null, 'password' => password_hash($password, PASSWORD_DEFAULT),
@@ -46,8 +59,12 @@ function intentar_login(string $usuario, string $password): ?array
         return null;
     }
     foreach (coleccion('usuarios') as $u) {
-        if (!empty($u['activo']) && (mb_strtolower((string) $u['usuario']) === $usuario || ($u['correo'] && mb_strtolower((string) $u['correo']) === $usuario))
-            && password_verify($password, (string) $u['password'])) {
+        if (empty($u['activo'])) continue;
+        $guardado = (string) ($u['usuario'] ?? '');
+        $correo = mb_strtolower(trim((string) ($u['correo'] ?? '')));
+        $coincide = ($usuario !== '' && (mb_strtolower($guardado) === $usuario || normalizar_usuario($guardado) === $usuario))
+            || ($correo !== '' && $correo === $escrito);
+        if ($coincide && password_verify($password, (string) ($u['password'] ?? ''))) {
             return $u;
         }
     }

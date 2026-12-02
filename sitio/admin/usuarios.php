@@ -12,7 +12,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     revisar_csrf();
     $accion = (string) ($_POST['accion'] ?? '');
     $nombre = trim(strip_tags((string) ($_POST['nombre'] ?? '')));
-    $usuario = mb_strtolower(preg_replace('/[^A-Za-z0-9._@-]/', '', (string) ($_POST['usuario'] ?? '')));
+    $usuario = normalizar_usuario((string) ($_POST['usuario'] ?? ''));
+    $codigo = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) ($_POST['codigo'] ?? '')));
     $correo = trim((string) ($_POST['correo'] ?? ''));
     $telefono = preg_replace('/[^\d+ ]/', '', (string) ($_POST['telefono'] ?? ''));
     $password = (string) ($_POST['password'] ?? '');
@@ -36,19 +37,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'rol' => $rol, 'codigo' => $rol === 'vendedor' ? generar_codigo_vendedor($nombre) : null,
                 'password' => password_hash($password, PASSWORD_DEFAULT), 'activo' => true, 'creado' => date('c'), 'creado_por' => $u['id'],
             ]);
-            flash('ok', ROLES[$rol] . ' creado: ' . $nombre . ($nuevo['codigo'] ? ' · código ' . $nuevo['codigo'] : '') . '.');
+            flash('ok', ROLES[$rol] . ' creado: ' . $nombre . ' · entra con el usuario «' . $usuario . '»' . ($nuevo['codigo'] ? ' · código ' . $nuevo['codigo'] : '')
+                . '. Para probarlo, sal de tu sesión o usa una ventana de incógnito.');
             redirigir('usuarios.php');
         }
     } elseif ($accion === 'editar') {
         $otro = buscar('usuarios', 'id', (string) ($_POST['id'] ?? ''));
-        if (!$otro || !$puedeEditar($otro)) $errores[] = 'no puedes editar a ese usuario';
-        if (mb_strlen($nombre) < 2) $errores[] = 'falta el nombre';
+        if (!$otro || !$puedeEditar($otro)) {
+            $errores[] = 'no puedes editar a ese usuario';
+        } else {
+            $esYo = $otro['id'] === $u['id'];
+            // El rol solo cambia si quien edita puede asignarlo y no es su propia cuenta
+            $nuevoRol = $otro['rol'];
+            if (!$esYo && $rol !== '' && $rol !== $otro['rol']) {
+                if (in_array($rol, $puedeCrear, true)) $nuevoRol = $rol; else $errores[] = 'no puedes asignar ese rol';
+            }
+            if (mb_strlen($nombre) < 2) $errores[] = 'falta el nombre';
+            if (strlen($usuario) < 3) $errores[] = 'el usuario debe tener al menos 3 caracteres';
+            if ($nuevoRol === 'vendedor' && $codigo !== '' && strlen($codigo) < 3) $errores[] = 'el código debe tener al menos 3 letras o números';
+            foreach (coleccion('usuarios') as $x) {
+                if ($x['id'] === $otro['id']) continue;
+                if (mb_strtolower((string) $x['usuario']) === $usuario) $errores[] = 'ese usuario ya lo usa ' . $x['nombre'];
+                if ($correo !== '' && mb_strtolower((string) $x['correo']) === mb_strtolower($correo)) $errores[] = 'ese correo ya lo usa ' . $x['nombre'];
+                if ($nuevoRol === 'vendedor' && $codigo !== '' && strtoupper((string) ($x['codigo'] ?? '')) === $codigo) $errores[] = 'ese código ya lo usa ' . $x['nombre'];
+            }
+            $activo = $esYo ? true : !empty($_POST['activo']);
+            // Nunca dejar el sistema sin un Superadmin activo
+            if ($otro['rol'] === 'superadmin' && ($nuevoRol !== 'superadmin' || !$activo)) {
+                $otrosSuper = array_filter(coleccion('usuarios'), fn($x) => $x['rol'] === 'superadmin' && !empty($x['activo']) && $x['id'] !== $otro['id']);
+                if (!$otrosSuper) $errores[] = 'debe quedar al menos un Superadmin activo';
+            }
+        }
         if (!$errores) {
-            $cambios = ['nombre' => $nombre, 'correo' => $correo, 'telefono' => $telefono];
+            $cambios = ['nombre' => $nombre, 'usuario' => $usuario, 'correo' => $correo, 'telefono' => $telefono, 'rol' => $nuevoRol, 'activo' => $activo];
+            if ($nuevoRol === 'vendedor') {
+                $cambios['codigo'] = $codigo !== '' ? $codigo : ($otro['codigo'] ?: generar_codigo_vendedor($nombre));
+            }
             if ($password !== '') $cambios['password'] = password_hash($password, PASSWORD_DEFAULT);
-            if ($otro['id'] !== $u['id']) $cambios['activo'] = !empty($_POST['activo']);
             actualizar('usuarios', 'id', $otro['id'], $cambios);
-            flash('ok', 'Cambios guardados para ' . $nombre . '.');
+            $aviso = 'Cambios guardados para ' . $nombre . '.';
+            if ($usuario !== $otro['usuario']) $aviso .= ' Ahora entra con el usuario «' . $usuario . '».';
+            if (($cambios['codigo'] ?? $otro['codigo']) !== $otro['codigo'] && $otro['codigo']) $aviso .= ' Su liga anterior con el código ' . $otro['codigo'] . ' ya no funciona.';
+            flash('ok', $aviso);
             redirigir('usuarios.php');
         }
     }
@@ -84,11 +114,14 @@ if ($editar): ?>
     <?= campo_csrf() ?><input type="hidden" name="accion" value="editar"><input type="hidden" name="id" value="<?= e($editar['id']) ?>">
     <div class="form">
       <label>Nombre<input name="nombre" value="<?= e($editar['nombre']) ?>" required></label>
-      <label>Usuario<input value="<?= e($editar['usuario']) ?>" disabled></label>
+      <label>Usuario (para entrar)<input name="usuario" value="<?= e($editar['usuario']) ?>" required minlength="3" autocapitalize="none" autocomplete="off"></label>
       <label>Correo<input name="correo" type="email" value="<?= e($editar['correo']) ?>"></label>
       <label>Teléfono<input name="telefono" type="tel" value="<?= e($editar['telefono']) ?>"></label>
       <label>Nueva contraseña<input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Déjalo vacío para no cambiarla"></label>
-      <?php if ($editar['codigo']): ?><label>Código de vendedor<input value="<?= e($editar['codigo']) ?>" disabled></label><?php endif; ?>
+      <?php if ($editar['id'] !== $u['id'] && count($puedeCrear) > 1): ?>
+        <label>Rol<select name="rol"><?php foreach (array_unique(array_merge([$editar['rol']], $puedeCrear)) as $r): ?><option value="<?= e($r) ?>" <?= $r === $editar['rol'] ? 'selected' : '' ?>><?= e(ROLES[$r]) ?></option><?php endforeach; ?></select></label>
+      <?php endif; ?>
+      <?php if ($editar['rol'] === 'vendedor' || $editar['codigo']): ?><label>Código de vendedor<input name="codigo" value="<?= e((string) $editar['codigo']) ?>" maxlength="12" autocapitalize="characters" style="text-transform:uppercase" placeholder="Vacío = se genera solo"></label><?php endif; ?>
       <?php if ($editar['id'] !== $u['id']): ?><label class="ancho" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="activo" value="1" style="width:auto;min-height:0" <?= $editar['activo'] ? 'checked' : '' ?>> Activo (si lo apagas ya no puede entrar y su código deja de funcionar)</label><?php endif; ?>
     </div>
     <p class="acciones"><button class="btn btn--turquesa">Guardar</button><a class="btn btn--claro" href="usuarios.php">Cancelar</a></p>
@@ -105,7 +138,7 @@ if ($editar): ?>
         <label>Contraseña<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
         <label>Rol<select name="rol"><?php foreach ($puedeCrear as $r): ?><option value="<?= $r ?>" <?= $r === 'vendedor' ? 'selected' : '' ?>><?= ROLES[$r] ?></option><?php endforeach; ?></select></label>
       </div>
-      <p class="nota">A los vendedores se les asigna un código único automáticamente.</p>
+      <p class="nota">A los vendedores se les asigna un código único automáticamente (lo puedes cambiar después en Editar). El usuario se guarda en minúsculas, sin acentos ni espacios.</p>
       <button class="btn btn--turquesa">Crear</button>
     </form>
   </details>
