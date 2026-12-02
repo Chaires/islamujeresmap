@@ -1,7 +1,7 @@
 /* Panel · modo sin conexión: guarda el escáner y los estilos para poder abrirlo sin internet.
    Las validaciones hechas sin internet las guarda escanear.js y las manda al reconectar. */
-const VERSION = "impanel-v1";
-const BASE = ["escanear.php", "admin.css?v=6", "escanear.js?v=3", "../assets/vendor/jsQR.js", "../assets/img/icono.png", "manifest.webmanifest"];
+const VERSION = "impanel-v2";
+const BASE = ["escanear.php", "admin.css?v=7", "escanear.js?v=3", "../assets/vendor/jsQR.js", "../assets/img/icono.png", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => Promise.all(BASE.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));

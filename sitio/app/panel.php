@@ -14,6 +14,7 @@ function menu_para(array $u): array
 {
     $todo = [
         'index.php'      => ['🏠', 'Inicio', ['superadmin', 'admin', 'vendedor']],
+        'ventas.php'     => ['📈', 'Ventas', ['superadmin', 'admin', 'vendedor']],
         'escanear.php'   => ['📷', 'Escanear', ['superadmin', 'admin']],
         'canjes.php'     => ['🎟️', 'Canjes', ['superadmin', 'admin']],
         'clientes.php'   => ['👥', 'Mis clientes', ['vendedor']],
@@ -28,6 +29,7 @@ function menu_para(array $u): array
     foreach ($todo as $archivo => [$icono, $texto, $roles]) {
         if (in_array($u['rol'], $roles, true) && is_file(__DIR__ . '/../admin/' . $archivo)) {
             if ($u['rol'] === 'admin' && $archivo === 'usuarios.php') $texto = 'Vendedores';
+            if ($u['rol'] === 'vendedor' && $archivo === 'ventas.php') $texto = 'Mis ventas y comisiones';
             if ($u['rol'] === 'superadmin' && $archivo === 'incentivos.php' && function_exists('solicitudes_pendientes') && ($n = solicitudes_pendientes())) $texto .= " ($n)";
             $menu[$archivo] = [$icono, $texto];
         }
@@ -46,7 +48,7 @@ function pagina_inicio(string $titulo, array $u): void
 <title><?= e($titulo) ?> · Panel Isla Mujeres Pass</title><meta name="robots" content="noindex">
 <meta name="theme-color" content="#0bb5b5"><link rel="icon" href="../assets/img/icono.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="admin.css?v=6"></head>
+<link rel="stylesheet" href="admin.css?v=7"></head>
 <body>
 <header class="top">
   <button class="top__menu" type="button" aria-label="Menú" onclick="document.body.classList.toggle('menu-abierto')">☰</button>

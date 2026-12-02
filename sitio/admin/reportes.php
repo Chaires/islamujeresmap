@@ -33,7 +33,8 @@ for ($i = 0; $i < 12; $i++) { $t = strtotime(date('Y-m-01') . " -$i months"); $m
 
 pagina_inicio('Reportes', $u);
 ?>
-<p class="nota">Cada lunes se crea solo el reporte de la semana anterior y cada día 1 el del mes anterior. Se abren en Excel o Google Sheets.</p>
+<p class="acciones"><a class="btn btn--turquesa" href="ventas.php?periodo=semana_pasada">📈 Ver dashboard de la semana pasada</a><a class="btn btn--claro" href="ventas.php?periodo=mes_pasado">📈 Ver dashboard del mes pasado</a></p>
+<p class="nota">Aquí también tienes la versión en Excel. Cada lunes se crea solo el reporte de la semana anterior y cada día 1 el del mes anterior. Se abren en Excel o Google Sheets.</p>
 <div class="dos">
   <form class="caja" method="get"><h2>Reporte semanal</h2><input type="hidden" name="tipo" value="semanal">
     <div class="form"><label>Semana<select name="clave"><?php foreach ($semanas as $k => $v): ?><option value="<?= $k ?>"><?= e($v) ?></option><?php endforeach; ?></select></label></div>

@@ -27,7 +27,7 @@ if (!$u) {
     ?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Entrar · Panel Isla Mujeres Pass</title><meta name="robots" content="noindex"><link rel="icon" href="../assets/img/icono.png">
     <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0bb5b5">
-    <link rel="stylesheet" href="admin.css?v=6"></head>
+    <link rel="stylesheet" href="admin.css?v=7"></head>
     <body class="login"><form method="post" class="tarjeta">
       <h1>🐢 Panel Isla Mujeres Pass</h1>
       <?php if ($sinUsuarios): ?><p class="nota">Primera vez: entra con el usuario y la contraseña de <code>privado/config.php</code>. Quedarás como Superadmin.</p><?php endif; ?>
@@ -58,6 +58,27 @@ $serie = serie_diaria($ventas, $desde, $hasta);
 $porCupon = agrupar($ventas, fn($c) => $c['cupon']);
 $nombres = nombres_usuarios();
 
+// Vendedor: clientes que reservaron con su código y aún no se validan (se actualiza solo cada 30 s)
+$porValidarMios = array_values(array_filter($mios, fn($c) => in_array($c['estatus'], ['pendiente', 'confirmado'], true)));
+usort($porValidarMios, fn($a, $b) => strcmp((string) $b['creado'], (string) $a['creado']));
+$htmlPorValidar = function () use ($porValidarMios): string {
+    if (!$porValidarMios) return '<p class="vacio">Por ahora no tienes clientes por validar. Cuando alguien reserve con tu código aparecerá aquí al momento.</p>';
+    $h = '<ul class="por-validar">';
+    foreach ($porValidarMios as $c) {
+        $nuevo = strtotime((string) $c['creado']) > time() - 86400;
+        $h .= '<li><span><b>' . e($c['nombre']) . '</b>' . ($nuevo ? '<span class="nuevo">NUEVO</span>' : '') . '<br><small>' . e($c['cupon']) . ' · ' . (int) $c['personas'] . ' pers. · usa el '
+            . e(date('d/m', strtotime((string) $c['fecha']))) . ' · reservó ' . e(date('d/m H:i', strtotime((string) $c['creado']))) . '</small></span>'
+            . '<span style="text-align:right"><span class="pill pill--' . e($c['estatus']) . '">' . e(ESTATUS[$c['estatus']]) . '</span><br>'
+            . '<a href="https://wa.me/' . e(tel_wa((string) $c['telefono'])) . '" target="_blank" rel="noopener"><small>' . e((string) $c['telefono']) . '</small></a></span></li>';
+    }
+    return $h . '</ul>';
+};
+if ($esVendedor && ($_GET['parcial'] ?? '') === 'porvalidar') {
+    header('Content-Type: text/html; charset=utf-8');
+    header('X-Total: ' . count($porValidarMios));
+    exit($htmlPorValidar());
+}
+
 pagina_inicio('Hola, ' . explode(' ', $u['nombre'])[0], $u);
 ?>
 <nav class="periodos" aria-label="Periodo">
@@ -82,13 +103,76 @@ pagina_inicio('Hola, ' . explode(' ', $u['nombre'])[0], $u);
 
 <?php if ($esVendedor): $liga = rtrim((string) config()['url_sitio'], '/') . '/?vendedor=' . rawurlencode((string) $u['codigo']); ?>
   <div class="caja">
+    <h2>Tus clientes por validar <span class="pill pill--pendiente" id="nPorValidar"><?= count($porValidarMios) ?></span></h2>
+    <div id="porValidar"><?= $htmlPorValidar() ?></div>
+    <p class="nota">Se actualiza solo cada 30 segundos. Tu comisión cuenta cuando el cupón queda <b>Validado</b>. <a href="clientes.php">Ver todos tus clientes</a> · <a href="ventas.php">Ver mis ventas y comisiones</a></p>
+  </div>
+  <div class="caja">
     <h2>Tu código de vendedor</h2>
-    <p class="codigo-grande"><?= e((string) $u['codigo']) ?></p>
-    <p>Pídele a tus clientes que lo escriban al canjear, o compárteles tu liga y se llena solo:</p>
+    <div class="qr-vista">
+      <canvas id="qrVendedor" width="1080" height="1350" aria-label="Imagen con tu código QR"></canvas>
+      <div>
+        <p class="codigo-grande"><?= e((string) $u['codigo']) ?></p>
+        <p>Pídele a tus clientes que lo escriban al canjear, o compárteles tu liga o tu QR y se llena solo:</p>
+      </div>
+    </div>
     <p><input class="copiar" readonly value="<?= e($liga) ?>" onclick="this.select()"></p>
-    <p class="acciones"><a class="btn btn--wa" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode('🌴 Cupones exclusivos en Isla Mujeres: ' . $liga) ?>">Compartir por WhatsApp</a>
+    <p class="acciones"><button type="button" class="btn btn--turquesa" id="bajarQr">⬇ Descargar imagen con QR</button>
+      <button type="button" class="btn btn--claro" id="compartirQr" hidden>Compartir imagen</button>
+      <a class="btn btn--wa" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode('🌴 Cupones exclusivos en Isla Mujeres: ' . $liga) ?>">Compartir liga por WhatsApp</a>
       <a class="btn btn--claro" href="precios.php">Ver precios y comisiones</a></p>
   </div>
+  <script src="../assets/vendor/qrcode.js"></script>
+  <script>
+  (function () {
+    var liga = <?= json_encode($liga) ?>, codigo = <?= json_encode((string) $u['codigo']) ?>, nombre = <?= json_encode((string) $u['nombre']) ?>;
+    var negocio = <?= json_encode((string) (config()['nombre_negocio'] ?? 'Isla Mujeres Pass')) ?>;
+    var cv = document.getElementById('qrVendedor'), x = cv.getContext('2d'), W = cv.width, H = cv.height;
+    function texto(t, y, tam, color, peso) { x.fillStyle = color; x.font = (peso || '700') + ' ' + tam + 'px system-ui,-apple-system,Segoe UI,sans-serif'; x.textAlign = 'center'; x.fillText(t, W / 2, y); }
+    function dibujar(logo) {
+      x.fillStyle = '#fff8ec'; x.fillRect(0, 0, W, H);
+      x.fillStyle = '#0bb5b5'; x.fillRect(0, 0, W, 300);
+      if (logo) x.drawImage(logo, W / 2 - 50, 40, 100, 100);
+      texto(negocio, logo ? 205 : 150, 64, '#fff', '800');
+      texto('Cupones exclusivos en Isla Mujeres', logo ? 265 : 230, 40, '#fff', '600');
+      var qr = qrcode(0, 'M'); qr.addData(liga); qr.make();
+      var n = qr.getModuleCount(), lado = 640, celda = Math.floor(lado / (n + 8)), real = celda * (n + 8), ox = (W - real) / 2, oy = 350;
+      x.fillStyle = '#fff'; x.beginPath(); if (x.roundRect) x.roundRect(ox, oy, real, real, 32); else x.rect(ox, oy, real, real); x.fill();
+      x.fillStyle = '#12324a';
+      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) x.fillRect(ox + (c + 4) * celda, oy + (r + 4) * celda, celda, celda);
+      var y = oy + real + 90;
+      texto('Escanéame y elige tu cupón', y, 46, '#12324a', '800');
+      texto('Código de vendedor: ' + codigo, y + 80, 52, '#0bb5b5', '800');
+      texto(nombre, y + 140, 38, '#4f6b80', '600');
+    }
+    var img = new Image(); img.onload = function () { dibujar(img); }; img.onerror = function () { dibujar(null); }; img.src = '../assets/img/icono.png';
+    dibujar(null);
+    var archivo = 'QR-' + codigo + '.png';
+    document.getElementById('bajarQr').onclick = function () {
+      var a = document.createElement('a'); a.download = archivo; a.href = cv.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove();
+    };
+    var bc = document.getElementById('compartirQr');
+    if (navigator.canShare && window.File) {
+      bc.hidden = false;
+      bc.onclick = function () {
+        cv.toBlob(function (b) {
+          var f = new File([b], archivo, { type: 'image/png' });
+          if (navigator.canShare({ files: [f] })) navigator.share({ files: [f], text: '🌴 Cupones exclusivos en Isla Mujeres: ' + liga }).catch(function () {});
+        });
+      };
+    }
+    // Clientes por validar: se actualiza solo
+    var caja = document.getElementById('porValidar'), num = document.getElementById('nPorValidar');
+    setInterval(function () {
+      if (document.hidden) return;
+      fetch('index.php?parcial=porvalidar', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) {
+        if (!r.ok || r.redirected) return null;
+        var t = r.headers.get('X-Total'); if (t !== null) num.textContent = t;
+        return r.text();
+      }).then(function (h) { if (h !== null && h !== undefined) caja.innerHTML = h; }).catch(function () {});
+    }, 30000);
+  })();
+  </script>
 <?php endif; ?>
 
 <div class="caja">
