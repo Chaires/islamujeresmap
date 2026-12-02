@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Catálogo que se edita en el panel (cupones y puntos del mapa).
  * La página lo carga como <script>; si este archivo no responde, se usa assets/js/datos.js.
  */
-require __DIR__ . '/../app/negocio.php';
+require __DIR__ . '/../app/marketing.php';
 
 try {
     $c = catalogo_publico();
@@ -23,6 +23,8 @@ if (isset($_GET['json'])) {
 }
 header('Content-Type: application/javascript; charset=utf-8');
 header('Cache-Control: no-cache');
+try { $mk = json_encode(['redes' => redes_publicas()], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); } catch (Throwable $e) { $mk = '{}'; }
+echo "window.MARKETING = " . $mk . ";\n";
 echo "/* Catálogo del panel */\n(function (c) {\n"
     . "  if (!c || !c.cupones || !c.cupones.length) return;\n"
     . "  PUNTOS.splice(0, PUNTOS.length, ...c.puntos);\n"

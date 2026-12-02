@@ -83,13 +83,17 @@ if ($codigoVendedor !== '') {
 $canje['vendedor_id'] = $vendedor['id'] ?? null;
 $canje['vendedor_codigo'] = $vendedor['codigo'] ?? null;
 
+// Inventario por fecha (si el cupón tiene cupo)
+$reglasCupo = reglas_cupo();
+$cupoDia = cupo_de($reglasCupo, $canje['cupon_id'], $canje['fecha']);
+
 $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 $correoBuscado = mb_strtolower($canje['correo']);
 $telBuscado = solo_digitos($canje['telefono']);
 
 try {
     // Todo dentro del mismo candado para que dos envíos simultáneos no se dupliquen.
-    $resultado = modificar('canjes', function (array &$datos) use (&$canje, $ip, $correoBuscado, $telBuscado) {
+    $resultado = modificar('canjes', function (array &$datos) use (&$canje, $ip, $correoBuscado, $telBuscado, $cupoDia) {
         $haceUnaHora = date('Y-m-d H:i:s', time() - 3600);
         $recientes = 0;
         foreach ($datos as $c) {
@@ -102,6 +106,18 @@ try {
             if (in_array($c['estatus'] ?? '', ['pendiente', 'confirmado'], true)) return ['existente' => $c];
         }
         if ($recientes >= 15) return ['limite' => true];
+
+        if ($cupoDia['cupo'] !== null) {
+            $ocupado = 0;
+            foreach ($datos as $c) {
+                if (($c['cupon_id'] ?? '') === $canje['cupon_id'] && ($c['fecha'] ?? '') === $canje['fecha']
+                    && in_array($c['estatus'] ?? '', ['pendiente', 'confirmado', 'usado'], true)) {
+                    $ocupado += cuenta_lugares($c, $cupoDia['unidad']);
+                }
+            }
+            $quedan = max(0, $cupoDia['cupo'] - $ocupado);
+            if (cuenta_lugares($canje, $cupoDia['unidad']) > $quedan) return ['agotado' => $quedan];
+        }
 
         $existentes = array_flip(array_column($datos, 'codigo'));
         // Cupón creado sin internet: se respeta el código que ya tiene el cliente (si no está repetido)
@@ -127,6 +143,11 @@ try {
 
 if (isset($resultado['limite'])) {
     responder_json(['ok' => false, 'error' => 'Demasiados canjes seguidos. Intenta más tarde.'], 429);
+}
+if (isset($resultado['agotado'])) {
+    $q = (int) $resultado['agotado'];
+    responder_json(['ok' => false, 'campo' => 'fecha', 'quedan' => $q,
+        'error' => $q > 0 ? 'Para esa fecha solo quedan ' . $q . ' lugares.' : 'Ya no hay lugares para esa fecha. Elige otro día.'], 409);
 }
 if (isset($resultado['usado'])) {
     responder_json(['ok' => false, 'campo' => 'usado', 'error' => 'Este cupón ya fue usado con ese correo o teléfono.'], 409);

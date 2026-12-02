@@ -419,3 +419,10 @@ body.sin-scroll { overflow: hidden; }
 .cupon--usado .cupon__cta { background: #868e96; }
 .campo--vendedor input { text-transform: uppercase; letter-spacing: .06em; }
 .campo--vendedor input::placeholder { text-transform: none; letter-spacing: 0; }
+
+/* Contador de lugares (inventario real por fecha) */
+.cupo-aviso { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #fff4e6; color: #c2410c; font-weight: 800; font-size: .88rem; }
+.cupo-aviso--agotado { background: #fff5f5; color: #c92a2a; }
+/* Redes sociales en la pantalla de éxito */
+.redes { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 16px; }
+.btn--red { background: #fff; color: var(--tinta); border: 2px solid #e7eef2; flex: 1 1 110px; justify-content: center; }

@@ -8,6 +8,8 @@ declare(strict_types=1);
  */
 
 require __DIR__ . '/../app/panel.php';
+require_once __DIR__ . '/../app/marketing.php';
+require_once __DIR__ . '/../app/cortes.php';
 $u = requerir(['superadmin', 'admin', 'vendedor']);
 $esVendedor = $u['rol'] === 'vendedor';
 
@@ -136,6 +138,32 @@ $porEstatus = array_fill_keys(array_keys(ESTATUS), 0);
 foreach ($registrados as $c) $porEstatus[$c['estatus']] = ($porEstatus[$c['estatus']] ?? 0) + 1;
 $tasa = $registrados ? round($porEstatus['usado'] * 100 / count($registrados)) : 0;
 
+// Embudo: visitas → abrieron cupón → empezaron formulario → obtuvieron cupón → validado → reseña
+$embudo = embudo($desde, min($hasta, date('Y-m-d')), $canjes, $fCupon,
+    $fVendedor !== '' && $fVendedor !== '-' ? (string) ($codigos[$fVendedor] ?? '') : '', $fVendedor === '-');
+$htmlEmbudo = function () use ($embudo): string {
+    $primero = max(1, ...array_map(fn($x) => (int) $x[1], array_values($embudo)));
+    $h = '<div class="embudo">';
+    $ant = null;
+    foreach ($embudo as [$nombre, $n]) {
+        // Si un paso tiene más que el anterior es porque las visitas se empezaron a medir después (no es una conversión real)
+        $conv = $ant !== null && $ant > 0 && $n <= $ant ? round($n * 100 / $ant) . '% del paso anterior' : ($ant !== null && $n > $ant ? 'visitas aún sin medir completas' : '');
+        $h .= '<div class="embudo__paso"><span class="embudo__et">' . e($nombre) . '</span><span class="embudo__pista"><i style="width:' . ($n > 0 ? max(1, min(100, round($n * 100 / $primero))) : 0) . '%"></i></span>'
+            . '<span class="embudo__val"><b>' . number_format($n) . '</b>' . ($conv ? ' <small>' . $conv . '</small>' : '') . '</span></div>';
+        $ant = $n;
+    }
+    return $h . '</div>';
+};
+$resenas = array_filter(coleccion('resenas'), function ($r) use ($desde, $hasta, $fCupon, $fVendedor) {
+    $d = substr((string) $r['creado'], 0, 10);
+    if ($d < $desde || $d > $hasta) return false;
+    if ($fCupon !== '' && $r['cupon_id'] !== $fCupon) return false;
+    if ($fVendedor === '-' && !empty($r['vendedor_id'])) return false;
+    if ($fVendedor !== '' && $fVendedor !== '-' && ($r['vendedor_id'] ?? '') !== $fVendedor) return false;
+    return true;
+});
+$promResenas = $resenas ? array_sum(array_column($resenas, 'estrellas')) / count($resenas) : null;
+
 /** Barras horizontales: [etiqueta, valor, texto] */
 function barras_h(array $filas): string
 {
@@ -177,6 +205,59 @@ $filtrosQs = array_filter(['periodo' => $periodo === 'rango' ? '' : $periodo, 'd
 $nombreArchivo = 'Reporte-ventas-' . ($esVendedor ? preg_replace('/\W/', '', (string) $u['codigo']) . '-' : '') . $desde . '-a-' . $hasta;
 if ($periodo === 'todo') $nombreArchivo = 'Reporte-ventas-historico-' . date('Y-m-d');
 
+// ================================================================ RESUMEN DE UNA PÁGINA (para dirección)
+if (isset($_GET['resumen'])) {
+    $conc = $esVendedor ? null : conciliacion();
+    $negocio = (string) (config()['nombre_negocio'] ?? 'Isla Mujeres Pass');
+    $top = fn(array $g, int $n) => array_slice($g, 0, $n, true);
+    $kpi = fn(string $valor, string $et, string $extra = '') => '<div><b>' . $valor . '</b>' . e($et) . ($extra ? ' ' . $extra : '') . '</div>';
+    ?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title><?= e('Resumen-' . $nombreArchivo) ?></title><meta name="robots" content="noindex">
+    <link rel="stylesheet" href="admin.css?v=8"></head>
+    <body class="resumen">
+    <div class="resumen__barra no-imprimir"><a class="btn btn--claro btn--chico" href="ventas.php?<?= e(http_build_query($filtrosQs)) ?>">← Volver</a>
+      <button class="btn btn--turquesa btn--chico" onclick="window.print()">⬇ Guardar PDF</button>
+      <span class="nota">En la ventana elige «Guardar como PDF».</span></div>
+    <main class="hoja">
+      <header class="hoja__cab"><div><b>🐢 <?= e($negocio) ?></b><h1><?= $esVendedor ? 'Resumen de ventas · ' . e($u['nombre']) : 'Resumen ejecutivo de ventas' ?></h1></div>
+        <div class="hoja__per"><b><?= e($textoPeriodo) ?></b><?= $textoFiltros ? '<br>' . e(implode(' · ', $textoFiltros)) : '' ?><br><small>Generado <?= date('d/m/Y H:i') ?></small></div></header>
+      <section class="kpis kpis--hoja">
+        <?= $kpi(dinero((float) $tot['venta']), 'Ventas validadas', $cambio((float) $tot['venta'], $totAnt ? (float) $totAnt['venta'] : null)) ?>
+        <?= $kpi((string) $tot['n'], 'Cupones validados', $cambio((float) $tot['n'], $totAnt ? (float) $totAnt['n'] : null)) ?>
+        <?= $kpi(dinero($tot['comision']), $esVendedor ? 'Tu comisión' : 'Comisiones a vendedores') ?>
+        <?= $kpi(dinero($tot['ticket']), 'Venta promedio') ?>
+        <?= $kpi((string) count($registrados), 'Clientes registrados', '<small>' . $tasa . '% validados</small>') ?>
+        <?= $kpi($promResenas === null ? '—' : number_format($promResenas, 1) . ' ⭐', 'Reseñas', '<small>' . count($resenas) . ' recibidas</small>') ?>
+      </section>
+      <div class="hoja__dos">
+        <div><h2>Ventas por <?= ['dia' => 'día', 'semana' => 'semana', 'mes' => 'mes'][$agrupar] ?></h2>
+          <?= array_sum($serie) ? grafica_columnas($serie, $etiquetaSerie, fn($v) => dinero((float) $v)) : '<p class="vacio">Sin ventas.</p>' ?></div>
+        <div><h2>Embudo</h2><?= $htmlEmbudo() ?></div>
+      </div>
+      <div class="hoja__dos">
+        <div><h2>Top cupones</h2><?= barras_h(array_map(fn($g) => [$g['nombre'], $g['venta'], dinero((float) $g['venta']) . ' · ' . $g['n']], array_values($top($porCupon, 5)))) ?></div>
+        <?php if (!$esVendedor): ?>
+        <div><h2>Top vendedores</h2><?= barras_h(array_map(fn($k, $g) => [$k === '-' ? 'Venta directa' : ($nombres[$k] ?? '¿?'), $g['venta'], dinero((float) $g['venta']) . ' · ' . $g['n']], array_keys($top($porVendedor, 5)), array_values($top($porVendedor, 5)))) ?></div>
+        <?php else: ?>
+        <div><h2>Estatus de tus clientes</h2><?= barras_h(array_map(fn($k, $n) => [ESTATUS[$k], $n, (string) $n], array_keys($porEstatus), array_values($porEstatus))) ?></div>
+        <?php endif; ?>
+      </div>
+      <?php if ($conc): ?>
+      <h2>Conciliación (al día de hoy)</h2>
+      <section class="kpis kpis--hoja">
+        <?= $kpi(dinero((float) $conc['sin_corte']['venta']), 'Ventas sin corte', '<small>' . $conc['sin_corte']['n'] . ' cupones</small>') ?>
+        <?= $kpi(dinero($conc['por_cobrar']), 'Por cobrar a negocios') ?>
+        <?= $kpi(dinero($conc['por_pagar']), 'Por pagar a vendedores') ?>
+        <?= $kpi((string) count($conc['diferencias']), 'Diferencias por revisar') ?>
+      </section>
+      <?php endif; ?>
+      <p class="hoja__pie">Una venta cuenta cuando el cupón queda Validado. Periodo anterior para comparar: mismo número de días justo antes. Reporte completo en el panel → Ventas.</p>
+    </main>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>
+    </body></html><?php
+    exit;
+}
+
 pagina_inicio($esVendedor ? 'Mis ventas y comisiones' : 'Dashboard de ventas', $u);
 ?>
 <div class="solo-impresion encabezado-pdf">
@@ -204,7 +285,8 @@ pagina_inicio($esVendedor ? 'Mis ventas y comisiones' : 'Dashboard de ventas', $
   <?php if ($filtrosQs !== ['periodo' => 'mes']): ?><a class="btn btn--claro" href="ventas.php">Limpiar</a><?php endif; ?>
 </form>
 <p class="acciones no-imprimir">
-  <button type="button" class="btn btn--turquesa" onclick="descargarPdf()">⬇ Descargar PDF</button>
+  <a class="btn btn--turquesa" href="?<?= e(http_build_query($filtrosQs + ['resumen' => 1])) ?>" target="_blank" rel="noopener">⬇ Descargar resumen (1 página)</a>
+  <button type="button" class="btn btn--claro" onclick="descargarPdf()">⬇ Descargar reporte completo (PDF)</button>
   <a class="btn btn--claro" href="?<?= e(http_build_query($filtrosQs + ['csv' => 1])) ?>">⬇ Excel (CSV)</a>
   <span class="nota" style="margin:0">Mostrando: <b><?= e($textoPeriodo) ?></b><?= $textoFiltros ? ' · ' . e(implode(' · ', $textoFiltros)) : '' ?></span>
 </p>
@@ -245,6 +327,11 @@ pagina_inicio($esVendedor ? 'Mis ventas y comisiones' : 'Dashboard de ventas', $
     <ul class="leyenda"><?php foreach ($porEstatus as $k => $n): ?><li><i class="seg-<?= e($k) ?>"></i><?= e(ESTATUS[$k]) ?> <b><?= $n ?></b> <small>(<?= round($n * 100 / $nReg) ?>%)</small></li><?php endforeach; ?></ul>
     <p class="nota">Pendiente y Confirmado = por validar. Validado = venta.</p>
     <?php endif; ?>
+  </div>
+  <div class="caja evitar-corte">
+    <h2>Embudo de conversión</h2>
+    <?= $htmlEmbudo() ?>
+    <p class="nota">Visitas y clics se cuentan una vez por visitante desde hoy en adelante.<?= $promResenas !== null ? ' Calificación promedio: <b>' . number_format($promResenas, 1) . ' ⭐</b> (' . count($resenas) . ').' : '' ?></p>
   </div>
   <div class="caja evitar-corte">
     <h2>Ventas por día de la semana</h2>

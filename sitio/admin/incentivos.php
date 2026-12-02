@@ -3,8 +3,9 @@ declare(strict_types=1);
 
 require __DIR__ . '/../app/panel.php';
 require_once __DIR__ . '/../app/metricas.php';
-$u = requerir(['superadmin', 'vendedor']);
+$u = requerir(['superadmin', 'admin', 'vendedor']);
 $esSuper = $u['rol'] === 'superadmin';
+$gestiona = in_array($u['rol'], ['superadmin', 'admin'], true); // dan de alta y editan metas
 const ESTATUS_SOL = ['pendiente' => 'Pendiente', 'aprobada' => 'Aprobada', 'rechazada' => 'Rechazada'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -12,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = (string) ($_POST['accion'] ?? '');
 
     // ----- Superadmin: crear / editar metas
-    if ($esSuper && $accion === 'guardar') {
+    if ($gestiona && $accion === 'guardar') {
         $id = (string) ($_POST['id'] ?? '');
         $reg = [
             'id' => $id ?: nuevo_id('in'), 'nombre' => mb_substr(trim(strip_tags((string) $_POST['nombre'])), 0, 80),
@@ -45,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // ----- Vendedor: solicitar bono (solo si ya llegó a la meta y no lo pidió en este periodo)
-    if (!$esSuper && $accion === 'solicitar') {
+    if ($u['rol'] === 'vendedor' && $accion === 'solicitar') {
         $inc = buscar('incentivos', 'id', (string) $_POST['id']);
         if (!$inc || empty($inc['activo'])) { flash('error', 'Ese incentivo ya no está activo.'); redirigir('incentivos.php'); }
         $a = avance($inc, $u['id']);
@@ -73,8 +74,8 @@ $nombres = nombres_usuarios();
 
 pagina_inicio('Incentivos', $u);
 
-// =================== Vista del Superadmin
-if ($esSuper):
+// =================== Vista del Superadmin y Administrador
+if ($gestiona):
     $editar = null;
     if (isset($_GET['editar'])) {
         $editar = $_GET['editar'] === 'nuevo'
@@ -93,7 +94,8 @@ if ($esSuper):
         <?php $tm = ['tipo' => $s['tipo_meta'] ?? 'venta']; ?>
         <p class="nota">Logró <?= e(formato_meta($tm, (float) $s['logro'])) ?> de <?= e(formato_meta($tm, (float) $s['meta'])) ?> · <?= e(nombre_periodo($s['tipo_periodo'], $s['periodo'])) ?> · <?= e(substr($s['creado'], 0, 16)) ?></p>
         <?php if ($s['comentario']): ?><p>💬 <?= e($s['comentario']) ?></p><?php endif; ?>
-        <?php if ($s['estatus'] === 'pendiente'): ?>
+        <?php if ($s['estatus'] === 'pendiente' && !$esSuper): ?><p class="nota">La aprueba o rechaza el Superadmin.</p>
+        <?php elseif ($s['estatus'] === 'pendiente'): ?>
           <form method="post" class="acciones"><?= campo_csrf() ?><input type="hidden" name="id" value="<?= e($s['id']) ?>">
             <input name="nota" placeholder="Nota para el vendedor (opcional)" class="copiar" style="flex:1 1 220px;background:#fff">
             <button class="btn btn--turquesa btn--chico" name="accion" value="aprobada">✓ Aprobar</button>

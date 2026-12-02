@@ -33,7 +33,9 @@ for ($i = 0; $i < 12; $i++) { $t = strtotime(date('Y-m-01') . " -$i months"); $m
 
 pagina_inicio('Reportes', $u);
 ?>
-<p class="acciones"><a class="btn btn--turquesa" href="ventas.php?periodo=semana_pasada">📈 Ver dashboard de la semana pasada</a><a class="btn btn--claro" href="ventas.php?periodo=mes_pasado">📈 Ver dashboard del mes pasado</a></p>
+<p class="acciones"><a class="btn btn--turquesa" target="_blank" rel="noopener" href="ventas.php?periodo=semana_pasada&resumen=1">⬇ Resumen 1 página · semana pasada</a><a class="btn btn--turquesa" target="_blank" rel="noopener" href="ventas.php?periodo=mes_pasado&resumen=1">⬇ Resumen 1 página · mes pasado</a><a class="btn btn--claro" href="cortes.php">🧾 Conciliación y cortes</a></p>
+<p class="nota">Para elegir otros filtros (fechas, cupón o vendedor) entra a Ventas y usa «Descargar resumen» o «Descargar reporte completo».</p>
+<p class="acciones"><a class="btn btn--claro" href="ventas.php?periodo=semana_pasada">📈 Ver dashboard de la semana pasada</a><a class="btn btn--claro" href="ventas.php?periodo=mes_pasado">📈 Ver dashboard del mes pasado</a></p>
 <p class="nota">Aquí también tienes la versión en Excel. Cada lunes se crea solo el reporte de la semana anterior y cada día 1 el del mes anterior. Se abren en Excel o Google Sheets.</p>
 <div class="dos">
   <form class="caja" method="get"><h2>Reporte semanal</h2><input type="hidden" name="tipo" value="semanal">

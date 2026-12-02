@@ -1,18 +1,21 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/marketing.php';
+
 /**
- * Correo de confirmación (VERSIÓN 2).
- * Está apagado: se activa poniendo 'correo_activo' => true en privado/config.php
- * y creando en cPanel la cuenta de correo del remitente.
- * Usa mail() de PHP, que en GoDaddy sale por su propio servidor de correo.
+ * Correo de confirmación automático.
+ * Se activa en el panel: Marketing → Ajustes (correo remitente creado en cPanel → Email Accounts).
+ * También funciona si ya estaba activado en privado/config.php.
+ * Usa mail() de PHP, que en GoDaddy sale por su propio servidor de correo (sin costo).
  */
 function enviar_correo_confirmacion(array $canje): bool
 {
     $c = config();
-    if (empty($c['correo_activo']) || empty($c['correo_remitente'])) {
+    if (!correo_listo()) {
         return false;
     }
+    $c = array_merge($c, ['correo_remitente' => ajustes()['correo_remitente'], 'correo_copia' => ajustes()['correo_copia']]);
     $negocio = (string) $c['nombre_negocio'];
     $asunto = '=?UTF-8?B?' . base64_encode('Tu cupón ' . $canje['codigo'] . ' · ' . $canje['cupon']) . '?=';
     $wallet = '';
@@ -26,7 +29,8 @@ function enviar_correo_confirmacion(array $canje): bool
         . '<p style="font-size:24px;font-family:monospace;letter-spacing:3px;background:#fff8ec;padding:10px;text-align:center">' . e($canje['codigo']) . '</p>'
         . '<p>Fecha: <b>' . e(fecha_larga($canje['fecha'])) . '</b><br>Personas: <b>' . (int) $canje['personas'] . '</b></p>'
         . $wallet
-        . '<p>Presenta este código en taquilla o en el negocio.</p>'
+        . '<p>Presenta este código en taquilla o en el negocio. Te mandaremos un recordatorio un día antes.</p>'
+        . html_redes_correo()
         . '<p style="color:#4f6b80;font-size:12px">' . e($negocio) . '</p></div>';
 
     $cabeceras = [

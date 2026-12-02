@@ -2,10 +2,10 @@
    - La página, estilos, scripts y fotos quedan guardados en el teléfono.
    - El catálogo y el tipo de cambio se piden en línea y, si no hay internet, se usa la última copia.
    - Los canjes hechos sin internet los guarda app.js y los manda al reconectar. */
-const VERSION = "impass-v6";
+const VERSION = "impass-v7";
 const BASE = [
   "./", "index.html", "manifest.webmanifest",
-  "assets/css/estilos.css?v=5", "assets/js/datos.js", "assets/js/idiomas.js?v=6", "assets/js/app.js?v=7",
+  "assets/css/estilos.css?v=6", "assets/js/datos.js", "assets/js/idiomas.js?v=7", "assets/js/app.js?v=8",
   "assets/vendor/leaflet/leaflet.css", "assets/vendor/leaflet/leaflet.js", "assets/vendor/qrcode.js",
   "assets/img/icono.png", "assets/img/wallet-logo.png",
 ];

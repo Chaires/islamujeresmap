@@ -27,7 +27,7 @@ if (!$u) {
     ?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Entrar · Panel Isla Mujeres Pass</title><meta name="robots" content="noindex"><link rel="icon" href="../assets/img/icono.png">
     <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0bb5b5">
-    <link rel="stylesheet" href="admin.css?v=7"></head>
+    <link rel="stylesheet" href="admin.css?v=8"></head>
     <body class="login"><form method="post" class="tarjeta">
       <h1>🐢 Panel Isla Mujeres Pass</h1>
       <?php if ($sinUsuarios): ?><p class="nota">Primera vez: entra con el usuario y la contraseña de <code>privado/config.php</code>. Quedarás como Superadmin.</p><?php endif; ?>
@@ -42,6 +42,8 @@ if (!$u) {
 // ---------- Inicio: tablero según el rol
 require_once __DIR__ . '/../app/reportes.php';
 try { reportes_automaticos(); } catch (Throwable $e) { error_log('reportes: ' . $e->getMessage()); }
+require_once __DIR__ . '/../app/marketing.php';
+try { mensajes_automaticos(); } catch (Throwable $e) { error_log('mensajes: ' . $e->getMessage()); }
 
 $periodo = isset(PERIODOS[$_GET['periodo'] ?? '']) ? $_GET['periodo'] : 'mes';
 [$desde, $hasta] = rango($periodo);
@@ -105,7 +107,7 @@ pagina_inicio('Hola, ' . explode(' ', $u['nombre'])[0], $u);
   <div class="caja">
     <h2>Tus clientes por validar <span class="pill pill--pendiente" id="nPorValidar"><?= count($porValidarMios) ?></span></h2>
     <div id="porValidar"><?= $htmlPorValidar() ?></div>
-    <p class="nota">Se actualiza solo cada 30 segundos. Tu comisión cuenta cuando el cupón queda <b>Validado</b>. <a href="clientes.php">Ver todos tus clientes</a> · <a href="ventas.php">Ver mis ventas y comisiones</a></p>
+    <p class="nota">Se actualiza solo cada 30 segundos. Tu comisión cuenta cuando el cupón queda <b>Validado</b>. <a href="clientes.php">Ver todos tus clientes</a> · <a href="ventas.php">Ver mis ventas y comisiones</a> · <a href="cortes.php">Mis pagos</a></p>
   </div>
   <div class="caja">
     <h2>Tu código de vendedor</h2>

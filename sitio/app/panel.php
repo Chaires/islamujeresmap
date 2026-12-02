@@ -22,7 +22,10 @@ function menu_para(array $u): array
         'cupones.php'    => ['🏷️', 'Cupones', ['superadmin']],
         'mapa.php'       => ['📍', 'Mapa', ['superadmin']],
         'usuarios.php'   => ['🧑‍💼', 'Usuarios', ['superadmin', 'admin']],
-        'incentivos.php' => ['🎁', 'Incentivos', ['superadmin', 'vendedor']],
+        'incentivos.php' => ['🎁', 'Incentivos', ['superadmin', 'admin', 'vendedor']],
+        'inventario.php' => ['📅', 'Inventario', ['superadmin', 'admin']],
+        'cortes.php'     => ['🧾', 'Conciliación y cortes', ['superadmin', 'admin', 'vendedor']],
+        'marketing.php'  => ['📣', 'Marketing', ['superadmin', 'admin']],
         'reportes.php'   => ['📊', 'Reportes', ['superadmin', 'admin']],
     ];
     $menu = [];
@@ -30,6 +33,7 @@ function menu_para(array $u): array
         if (in_array($u['rol'], $roles, true) && is_file(__DIR__ . '/../admin/' . $archivo)) {
             if ($u['rol'] === 'admin' && $archivo === 'usuarios.php') $texto = 'Vendedores';
             if ($u['rol'] === 'vendedor' && $archivo === 'ventas.php') $texto = 'Mis ventas y comisiones';
+            if ($u['rol'] === 'vendedor' && $archivo === 'cortes.php') $texto = 'Mis pagos';
             if ($u['rol'] === 'superadmin' && $archivo === 'incentivos.php' && function_exists('solicitudes_pendientes') && ($n = solicitudes_pendientes())) $texto .= " ($n)";
             $menu[$archivo] = [$icono, $texto];
         }
@@ -48,7 +52,7 @@ function pagina_inicio(string $titulo, array $u): void
 <title><?= e($titulo) ?> · Panel Isla Mujeres Pass</title><meta name="robots" content="noindex">
 <meta name="theme-color" content="#0bb5b5"><link rel="icon" href="../assets/img/icono.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="admin.css?v=7"></head>
+<link rel="stylesheet" href="admin.css?v=8"></head>
 <body>
 <header class="top">
   <button class="top__menu" type="button" aria-label="Menú" onclick="document.body.classList.toggle('menu-abierto')">☰</button>

@@ -353,9 +353,40 @@
     return d.toISOString().slice(0, 10);
   }
 
+  /* ---------------------------------------------------------------- Embudo (sin datos personales) */
+  const vistos = new Set();
+  function evento(ev, cupon) {
+    const k = ev + ":" + (cupon || "");
+    let ya = vistos.has(k);
+    try { ya = ya || !!sessionStorage.getItem("im_ev_" + k); sessionStorage.setItem("im_ev_" + k, "1"); } catch (e) { /* sin almacenamiento */ }
+    vistos.add(k);
+    if (ya || !location.protocol.startsWith("http")) return;
+    fetch(API + "evento.php", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+      body: JSON.stringify({ ev, cupon: cupon || "", vendedor: leer("im_vendedor") || "" }) }).catch(() => {});
+  }
+
+  /* ---------------------------------------------------------------- Inventario por fecha */
+  let dispo = { umbral: 10, unidades: {}, cupos: {} };
+  function cargarDisponibilidad() {
+    if (!location.protocol.startsWith("http")) return Promise.resolve();
+    return fetch(API + "disponibilidad.php", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (d && d.cupos) dispo = d; }).catch(() => {});
+  }
+  /** Lugares que quedan (null = sin límite). */
+  function quedan(cuponId, fecha) {
+    const c = dispo.cupos[cuponId];
+    if (!c || !fecha || !(fecha in c)) return null;
+    return c[fecha];
+  }
+  function textoCupo(n) {
+    if (n === null) return "";
+    if (n <= 0) return t("cupoAgotado");
+    return n > dispo.umbral ? t("cupoUltimos") : t("cupoQuedan", { n });
+  }
+
   function abrirCupon(id) {
     const base = CUPONES.find((x) => x.id === id);
     if (!base) return;
+    evento("ver_cupon", id);
     const c = tradCupon(base);
     const filasPrecio = c.precios.map((p) =>
       `<tr><td>${esc(p.concepto)}</td><td>${p.normal > p.promo ? `<span class="antes">${esc(precioTxt(p.normal))}</span>` : ""}${precioHTML(p.promo)}</td></tr>`).join("");
@@ -397,7 +428,8 @@
               <div class="campo__error">${t("personasErr")}</div></div>
             <div class="campo"><label for="f-fecha">${t("fecha")}</label>
               <input id="f-fecha" name="fecha" type="date" required min="${hoyISO()}">
-              <div class="campo__error">${t("fechaErr")}</div></div>
+              <div class="campo__error">${t("fechaErr")}</div>
+              <div class="cupo-aviso" id="cupo-aviso" aria-live="polite" hidden></div></div>
           </div>
           <div class="form__fila">
             <div class="campo"><label for="f-pais">${t("pais")}</label>
@@ -445,7 +477,24 @@
     form.addEventListener("input", (e) => {
       const campo = e.target.closest(".campo");
       if (campo) campo.classList.remove("error");
+      evento("inicio_form", cupon.id);
     });
+
+    // Contador de lugares (solo si el cupón tiene inventario para esa fecha)
+    const fecha = $("#f-fecha", form), avisoCupo = $("#cupo-aviso", form);
+    const necesita = () => ((dispo.unidades || {})[cupon.id] === "reservas" ? 1 : Math.max(1, +personas.value || 1));
+    function pintarCupo() {
+      const n = quedan(cupon.id, fecha.value);
+      const txt = n !== null && n > 0 && necesita() > n ? t("cupoInsuf", { n }) : textoCupo(n);
+      avisoCupo.hidden = !txt;
+      avisoCupo.textContent = txt;
+      avisoCupo.classList.toggle("cupo-aviso--agotado", n !== null && (n <= 0 || necesita() > n));
+    }
+    fecha.addEventListener("change", pintarCupo);
+    fecha.addEventListener("input", pintarCupo);
+    personas.addEventListener("input", pintarCupo);
+    $$(".contador button", form).forEach((b) => b.addEventListener("click", pintarCupo));
+    cargarDisponibilidad().then(pintarCupo);
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -453,6 +502,12 @@
       if (!validar(form, datos)) {
         const primero = $(".campo.error", form);
         if (primero) primero.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      const libres = quedan(cupon.id, datos.fecha);
+      if (libres !== null && necesita() > libres) {
+        pintarCupo();
+        fecha.closest(".campo").scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
       const i = +datos.opcion || 0;
@@ -498,6 +553,10 @@
             const c = $(".campo--vendedor", form);
             c.classList.add("error");
             c.scrollIntoView({ behavior: "smooth", block: "center" });
+          } else if (resp.campo === "fecha") {
+            if (typeof resp.quedan === "number") { dispo.cupos[cupon.id] = dispo.cupos[cupon.id] || {}; dispo.cupos[cupon.id][datos.fecha] = resp.quedan; }
+            pintarCupo();
+            fecha.closest(".campo").scrollIntoView({ behavior: "smooth", block: "center" });
           } else if (resp.campo === "usado") {
             usados.add(cupon.id);
             pintarCupones();
@@ -588,6 +647,14 @@
   }
 
   /* ---------------------------------------------------------------- Éxito */
+  function htmlRedes() {
+    const r = (window.MARKETING && window.MARKETING.redes) || {};
+    const nombres = { instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok" };
+    const ligas = Object.keys(nombres).filter((k) => r[k]).map((k) => `<a class="btn btn--red" href="${esc(r[k])}" target="_blank" rel="noopener">${nombres[k]}</a>`);
+    if (!ligas.length) return "";
+    return `<div class="paso"><b>3</b> ${t("siguenos")}</div><div class="redes">${ligas.join("")}</div>`;
+  }
+
   function mostrarExito(cupon, d, resp) {
     const codigo = resp.codigo;
     const wa = enlaceWhatsApp(mensajeWhatsApp(cupon, d, codigo));
@@ -615,6 +682,7 @@
           <button type="button" class="btn btn--primario" id="btn-descargar">${t("descargar")}</button>
           ${wallet}
         </div>
+        ${htmlRedes()}
         <p class="exito__nota">${notaCorreo}${resp.sinServidor ? `<br><small>${t(resp.enCola ? "offlineGuardado" : "sinServidor")}</small>` : ""}</p>
       </div>`;
     contenidoModal.scrollTop = 0;
@@ -829,6 +897,8 @@
     cargarTipoCambio();
     revisarUsados();
     enviarCola();
+    evento("visita");
+    cargarDisponibilidad();
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
     $("#btn-idioma").addEventListener("click", abrirIdiomas);
     // Abrir un cupón directo con #cupon-catamaran
