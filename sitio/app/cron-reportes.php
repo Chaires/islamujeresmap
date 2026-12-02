@@ -1,7 +1,7 @@
 <?php
 /**
  * Tarea programada (opcional) para cPanel → Cron Jobs, por ejemplo cada hora (reportes + correos de recordatorio y reseña):
- *   php /home/TU_USUARIO/public_html/experiences/islamujerescupones/app/cron-reportes.php
+ *   php /home/TU_USUARIO/public_html/viajeredondo.travel/mapaislamujeres/app/cron-reportes.php
  * Sin esta tarea los reportes igual se generan la primera vez que alguien entra al panel.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }

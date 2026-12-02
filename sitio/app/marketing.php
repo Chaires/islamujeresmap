@@ -178,7 +178,7 @@ function correo_listo(): bool
 
 function enlace_resena(array $canje): string
 {
-    return rtrim((string) config()['url_sitio'], '/') . '/resena.php?c=' . rawurlencode($canje['codigo']) . '&t=' . token_codigo($canje['codigo']);
+    return url_sitio() . '/resena.php?c=' . rawurlencode($canje['codigo']) . '&t=' . token_codigo($canje['codigo']);
 }
 
 /** Envía un correo HTML con el diseño de la marca. */

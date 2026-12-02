@@ -103,7 +103,7 @@ pagina_inicio('Hola, ' . explode(' ', $u['nombre'])[0], $u);
   <?php endif; ?>
 </section>
 
-<?php if ($esVendedor): $liga = rtrim((string) config()['url_sitio'], '/') . '/?vendedor=' . rawurlencode((string) $u['codigo']); ?>
+<?php if ($esVendedor): $liga = url_sitio() . '/?vendedor=' . rawurlencode((string) $u['codigo']); ?>
   <div class="caja">
     <h2>Tus clientes por validar <span class="pill pill--pendiente" id="nPorValidar"><?= count($porValidarMios) ?></span></h2>
     <div id="porValidar"><?= $htmlPorValidar() ?></div>

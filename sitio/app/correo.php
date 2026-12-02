@@ -20,7 +20,7 @@ function enviar_correo_confirmacion(array $canje): bool
     $asunto = '=?UTF-8?B?' . base64_encode('Tu cupón ' . $canje['codigo'] . ' · ' . $canje['cupon']) . '?=';
     $wallet = '';
     if (wallet_configurado()) {
-        $url = rtrim((string) $c['url_sitio'], '/') . '/api/wallet.php?codigo=' . urlencode($canje['codigo']) . '&t=' . token_codigo($canje['codigo']);
+        $url = url_sitio() . '/api/wallet.php?codigo=' . urlencode($canje['codigo']) . '&t=' . token_codigo($canje['codigo']);
         $wallet = '<p><a href="' . e($url) . '" style="display:inline-block;background:#000;color:#fff;padding:12px 22px;border-radius:30px;text-decoration:none;font-weight:bold">Agregar a Google Wallet</a></p>';
     }
     $html = '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#12324a">'

@@ -50,6 +50,46 @@ function generar_codigo(): string
     return $c;
 }
 
+/**
+ * Dirección pública del sitio, sin "/" al final (ej. https://viajeredondo.travel/mapaislamujeres).
+ * Se detecta sola: cada vez que un Superadmin o Administrador abre el panel se guarda la dirección real
+ * en privado/datos/.url_sitio. Así, si el sitio se cambia de dominio o de carpeta, ligas de vendedor,
+ * QR, correos y Google Wallet se actualizan solos. Si aún no hay ninguna guardada, se usa la de config.php.
+ */
+function url_sitio(): string
+{
+    static $url = null;
+    if ($url === null) {
+        $guardada = trim((string) @file_get_contents(RUTA_DATOS . '/.url_sitio'));
+        $url = rtrim(preg_match('#^https?://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?$#', $guardada) ? $guardada : (string) (config()['url_sitio'] ?? ''), '/');
+    }
+    return $url;
+}
+
+/** Dirección real de esta petición (esquema + dominio + carpeta del sitio). */
+function url_detectada(): ?string
+{
+    $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    if (!preg_match('/^[a-z0-9.-]+(:\d+)?$/', $host)) return null;
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' || ($_SERVER['SERVER_PORT'] ?? '') == 443;
+    $raiz = realpath(__DIR__ . '/..');
+    $archivo = realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? ''));
+    $script = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
+    if (!$raiz || !$archivo || !str_starts_with($archivo, $raiz)) return null;
+    $relativo = str_replace(DIRECTORY_SEPARATOR, '/', substr($archivo, strlen($raiz)));
+    if (!str_ends_with($script, $relativo)) return null;
+    return ($https ? 'https' : 'http') . '://' . $host . rtrim(substr($script, 0, -strlen($relativo)), '/');
+}
+
+/** Guarda la dirección real (solo se llama con un Superadmin o Administrador dentro del panel). */
+function recordar_url_sitio(): void
+{
+    $u = url_detectada();
+    if ($u && $u !== url_sitio() && is_dir(RUTA_DATOS)) {
+        @file_put_contents(RUTA_DATOS . '/.url_sitio', $u);
+    }
+}
+
 function e(?string $s): string
 {
     return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');

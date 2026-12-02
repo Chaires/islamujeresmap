@@ -49,7 +49,7 @@ function enlace_google_wallet(array $canje): string
     }
 
     $issuer = preg_replace('/\D/', '', (string) $c['wallet_issuer_id']);
-    $base = rtrim((string) $c['url_sitio'], '/');
+    $base = url_sitio();
     $partes = parse_url($base);
     $origen = ($partes['scheme'] ?? 'https') . '://' . ($partes['host'] ?? '') . (isset($partes['port']) ? ':' . $partes['port'] : '');
     $claseId = $issuer . '.isla_mujeres_cupon';

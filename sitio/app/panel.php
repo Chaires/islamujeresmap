@@ -45,6 +45,7 @@ function pagina_inicio(string $titulo, array $u): void
 {
     $actual = basename($_SERVER['SCRIPT_NAME']);
     $menu = menu_para($u);
+    if (in_array($u['rol'], ['superadmin', 'admin'], true)) recordar_url_sitio();
     $flash = $_SESSION['flash'] ?? null;
     unset($_SESSION['flash']);
     ?><!doctype html>
