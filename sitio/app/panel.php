@@ -15,7 +15,8 @@ function menu_para(array $u): array
     $todo = [
         'index.php'      => ['🏠', 'Inicio', ['superadmin', 'admin', 'vendedor']],
         'ventas.php'     => ['📈', 'Ventas', ['superadmin', 'admin', 'vendedor']],
-        'escanear.php'   => ['📷', 'Escanear', ['superadmin', 'admin']],
+        'escanear.php'   => ['📷', 'Escanear', ['superadmin', 'admin', 'negocio']],
+        'mi-negocio.php' => ['📋', 'Mis ventas', ['negocio']],
         'canjes.php'     => ['🎟️', 'Canjes', ['superadmin', 'admin']],
         'clientes.php'   => ['👥', 'Mis clientes', ['vendedor']],
         'precios.php'    => ['💲', 'Precios y comisiones', ['vendedor']],

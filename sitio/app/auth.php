@@ -104,7 +104,7 @@ function campo_csrf(): string
 function roles_que_puede_crear(array $u): array
 {
     return match ($u['rol']) {
-        'superadmin' => ['admin', 'vendedor', 'superadmin'],
+        'superadmin' => ['admin', 'vendedor', 'negocio', 'superadmin'],
         'admin' => ['vendedor'],
         default => [],
     };

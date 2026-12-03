@@ -24,20 +24,22 @@ function ficha(array $c): array
 }
 
 if ($accion === 'buscar') {
-    if (!in_array($u['rol'], ['superadmin', 'admin'], true)) responder_json(['ok' => false, 'error' => 'Sin permiso.'], 403);
+    if (!in_array($u['rol'], ['superadmin', 'admin', 'negocio'], true)) responder_json(['ok' => false, 'error' => 'Sin permiso.'], 403);
     $codigo = normalizar_codigo((string) ($_GET['codigo'] ?? ''));
     $c = $codigo ? buscar('canjes', 'codigo', $codigo) : null;
     if (!$c) responder_json(['ok' => false, 'error' => 'No existe ningún cupón con el código ' . ($codigo ?: '(vacío)') . '. Puede ser falso.', 'codigo' => $codigo], 404);
+    if (!puede_validar($u, $c)) responder_json(['ok' => false, 'error' => 'Este cupón (' . $c['cupon'] . ') es de otro negocio. No lo valides aquí.', 'codigo' => $codigo], 403);
     responder_json(['ok' => true, 'canje' => ficha($c)]);
 }
 
 if ($accion === 'validar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!in_array($u['rol'], ['superadmin', 'admin'], true)) responder_json(['ok' => false, 'error' => 'Sin permiso.'], 403);
+    if (!in_array($u['rol'], ['superadmin', 'admin', 'negocio'], true)) responder_json(['ok' => false, 'error' => 'Sin permiso.'], 403);
     revisar_csrf();
     $d = json_decode((string) file_get_contents('php://input'), true) ?: $_POST;
     $codigo = normalizar_codigo((string) ($d['codigo'] ?? ''));
     $c = $codigo ? buscar('canjes', 'codigo', $codigo) : null;
     if (!$c) responder_json(['ok' => false, 'error' => 'No existe el cupón ' . $codigo . '.'], 404);
+    if (!puede_validar($u, $c)) responder_json(['ok' => false, 'error' => 'El cupón ' . $codigo . ' (' . $c['cupon'] . ') es de otro negocio. No se validó.'], 403);
     if ($c['estatus'] === 'usado') responder_json(['ok' => false, 'error' => 'Este cupón ya se había usado.', 'canje' => ficha($c)], 409);
     if ($c['estatus'] === 'cancelado') responder_json(['ok' => false, 'error' => 'Este cupón está cancelado.', 'canje' => ficha($c)], 409);
     if (($previo = uso_previo($c)) && empty($d['forzar'])) {

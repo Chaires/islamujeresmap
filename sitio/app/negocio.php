@@ -6,7 +6,20 @@ declare(strict_types=1);
 require_once __DIR__ . '/bootstrap.php';
 
 const ESTATUS = ['pendiente' => 'Pendiente', 'confirmado' => 'Confirmado', 'usado' => 'Validado', 'cancelado' => 'Cancelado'];
-const ROLES = ['superadmin' => 'Superadmin', 'admin' => 'Administrador', 'vendedor' => 'Vendedor'];
+const ROLES = ['superadmin' => 'Superadmin', 'admin' => 'Administrador', 'vendedor' => 'Vendedor', 'negocio' => 'Negocio/Cajero'];
+
+/** Cupones que puede escanear y ver un usuario Negocio/Cajero (vacío para los demás roles). */
+function cupones_del_negocio(array $u): array
+{
+    return ($u['rol'] ?? '') === 'negocio' ? array_values(array_map('strval', (array) ($u['cupones'] ?? []))) : [];
+}
+
+/** ¿Este usuario puede escanear/validar este canje? Superadmin y Administrador, todos; Negocio, solo los de sus cupones. */
+function puede_validar(array $u, array $canje): bool
+{
+    if (in_array($u['rol'], ['superadmin', 'admin'], true)) return true;
+    return $u['rol'] === 'negocio' && in_array((string) $canje['cupon_id'], cupones_del_negocio($u), true);
+}
 
 /** Catálogo (cupones o puntos). La primera vez se llena con los datos iniciales. */
 function catalogo(string $tipo): array

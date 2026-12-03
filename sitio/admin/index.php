@@ -40,6 +40,7 @@ if (!$u) {
 }
 
 // ---------- Inicio: tablero según el rol
+if ($u['rol'] === 'negocio') redirigir('mi-negocio.php');
 require_once __DIR__ . '/../app/reportes.php';
 try { reportes_automaticos(); } catch (Throwable $e) { error_log('reportes: ' . $e->getMessage()); }
 require_once __DIR__ . '/../app/marketing.php';

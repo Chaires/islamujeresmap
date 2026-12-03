@@ -18,6 +18,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $telefono = preg_replace('/[^\d+ ]/', '', (string) ($_POST['telefono'] ?? ''));
     $password = (string) ($_POST['password'] ?? '');
     $rol = (string) ($_POST['rol'] ?? '');
+    $idsCupones = array_column(catalogo('cupones'), 'id');
+    $cuponesElegidos = array_values(array_intersect($idsCupones, array_map('strval', (array) ($_POST['cupones'] ?? []))));
     $errores = [];
     if ($correo !== '' && !filter_var($correo, FILTER_VALIDATE_EMAIL)) $errores[] = 'el correo no es válido';
     if ($password !== '' && mb_strlen($password) < 8) $errores[] = 'la contraseña debe tener al menos 8 caracteres';
@@ -27,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (mb_strlen($nombre) < 2) $errores[] = 'falta el nombre';
         if (strlen($usuario) < 3) $errores[] = 'el usuario debe tener al menos 3 caracteres';
         if ($password === '') $errores[] = 'falta la contraseña';
+        if ($rol === 'negocio' && !$cuponesElegidos) $errores[] = 'elige al menos un cupón para el Negocio/Cajero';
         foreach (coleccion('usuarios') as $x) {
             if (mb_strtolower((string) $x['usuario']) === $usuario) $errores[] = 'ese usuario ya existe';
             if ($correo !== '' && mb_strtolower((string) $x['correo']) === mb_strtolower($correo)) $errores[] = 'ese correo ya está registrado';
@@ -36,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'id' => nuevo_id('us'), 'nombre' => $nombre, 'usuario' => $usuario, 'correo' => $correo, 'telefono' => $telefono,
                 'rol' => $rol, 'codigo' => $rol === 'vendedor' ? generar_codigo_vendedor($nombre) : null,
                 'password' => password_hash($password, PASSWORD_DEFAULT), 'activo' => true, 'creado' => date('c'), 'creado_por' => $u['id'],
-            ]);
+            ] + ($rol === 'negocio' ? ['cupones' => $cuponesElegidos] : []));
             flash('ok', ROLES[$rol] . ' creado: ' . $nombre . ' · entra con el usuario «' . $usuario . '»' . ($nuevo['codigo'] ? ' · código ' . $nuevo['codigo'] : '')
                 . '. Para probarlo, sal de tu sesión o usa una ventana de incógnito.');
             redirigir('usuarios.php');
@@ -54,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if (mb_strlen($nombre) < 2) $errores[] = 'falta el nombre';
             if (strlen($usuario) < 3) $errores[] = 'el usuario debe tener al menos 3 caracteres';
+            if ($nuevoRol === 'negocio' && !$cuponesElegidos) $errores[] = 'elige al menos un cupón para el Negocio/Cajero';
             if ($nuevoRol === 'vendedor' && $codigo !== '' && strlen($codigo) < 3) $errores[] = 'el código debe tener al menos 3 letras o números';
             foreach (coleccion('usuarios') as $x) {
                 if ($x['id'] === $otro['id']) continue;
@@ -73,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($nuevoRol === 'vendedor') {
                 $cambios['codigo'] = $codigo !== '' ? $codigo : ($otro['codigo'] ?: generar_codigo_vendedor($nombre));
             }
+            $cambios['cupones'] = $nuevoRol === 'negocio' ? $cuponesElegidos : [];
             if ($password !== '') $cambios['password'] = password_hash($password, PASSWORD_DEFAULT);
             actualizar('usuarios', 'id', $otro['id'], $cambios);
             $aviso = 'Cambios guardados para ' . $nombre . '.';
@@ -92,6 +97,18 @@ if ($u['rol'] === 'admin') {
 }
 usort($todos, fn($a, $b) => [array_search($a['rol'], array_keys(ROLES)), $a['nombre']] <=> [array_search($b['rol'], array_keys(ROLES)), $b['nombre']]);
 $nombres = nombres_usuarios();
+$cuponesCat = catalogo('cupones');
+$tituloCupon = array_column($cuponesCat, 'titulo', 'id');
+/** Casillas para elegir qué cupones escanea un Negocio/Cajero. */
+$casillasCupones = function (array $elegidos) use ($cuponesCat): string {
+    $h = '<fieldset class="ancho cupones-negocio" style="border:1px solid #e7eef2;border-radius:10px;padding:10px 12px"><legend><b>Cupones de este negocio</b> (solo Negocio/Cajero: escanea y ve solo estos)</legend>'
+        . '<div style="display:flex;flex-wrap:wrap;gap:6px 16px">';
+    foreach ($cuponesCat as $c) {
+        $h .= '<label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" name="cupones[]" value="' . e($c['id']) . '" style="width:auto;min-height:0"'
+            . (in_array($c['id'], $elegidos, true) ? ' checked' : '') . '> ' . e((string) $c['titulo']) . '</label>';
+    }
+    return $h . '</div></fieldset>';
+};
 $editar = isset($_GET['editar']) ? buscar('usuarios', 'id', (string) $_GET['editar']) : null;
 if ($editar && !$puedeEditar($editar)) $editar = null;
 
@@ -121,6 +138,7 @@ if ($editar): ?>
       <?php if ($editar['id'] !== $u['id'] && count($puedeCrear) > 1): ?>
         <label>Rol<select name="rol"><?php foreach (array_unique(array_merge([$editar['rol']], $puedeCrear)) as $r): ?><option value="<?= e($r) ?>" <?= $r === $editar['rol'] ? 'selected' : '' ?>><?= e(ROLES[$r]) ?></option><?php endforeach; ?></select></label>
       <?php endif; ?>
+      <?php if ($editar['id'] !== $u['id'] && (in_array('negocio', $puedeCrear, true) || $editar['rol'] === 'negocio')) echo $casillasCupones(array_map('strval', (array) ($editar['cupones'] ?? []))); ?>
       <?php if ($editar['rol'] === 'vendedor' || $editar['codigo']): ?><label>Código de vendedor<input name="codigo" value="<?= e((string) $editar['codigo']) ?>" maxlength="12" autocapitalize="characters" style="text-transform:uppercase" placeholder="Vacío = se genera solo"></label><?php endif; ?>
       <?php if ($editar['id'] !== $u['id']): ?><label class="ancho" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="activo" value="1" style="width:auto;min-height:0" <?= $editar['activo'] ? 'checked' : '' ?>> Activo (si lo apagas ya no puede entrar y su código deja de funcionar)</label><?php endif; ?>
     </div>
@@ -137,8 +155,9 @@ if ($editar): ?>
         <label>Teléfono<input name="telefono" type="tel"></label>
         <label>Contraseña<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
         <label>Rol<select name="rol"><?php foreach ($puedeCrear as $r): ?><option value="<?= $r ?>" <?= $r === 'vendedor' ? 'selected' : '' ?>><?= ROLES[$r] ?></option><?php endforeach; ?></select></label>
+        <?php if (in_array('negocio', $puedeCrear, true)) echo $casillasCupones([]); ?>
       </div>
-      <p class="nota">A los vendedores se les asigna un código único automáticamente (lo puedes cambiar después en Editar). El usuario se guarda en minúsculas, sin acentos ni espacios.</p>
+      <p class="nota">El <b>Negocio/Cajero</b> es para el personal de un negocio aliado: solo puede escanear los cupones que le marques y ver sus propias ventas validadas, sin comisiones ni datos de otros negocios. A los vendedores se les asigna un código único automáticamente (lo puedes cambiar después en Editar). El usuario se guarda en minúsculas, sin acentos ni espacios.</p>
       <button class="btn btn--turquesa">Crear</button>
     </form>
   </details>
@@ -151,7 +170,7 @@ if ($editar): ?>
     <tr class="<?= $x['activo'] ? '' : 'inactivo' ?>">
       <td><b><?= e($x['nombre']) ?></b><?= $x['activo'] ? '' : ' <small>(inactivo)</small>' ?><br><small class="nota">Alta por <?= e($nombres[$x['creado_por'] ?? ''] ?? 'sistema') ?></small></td>
       <td data-l="Rol"><span class="pill"><?= e(ROLES[$x['rol']]) ?></span></td>
-      <td class="codigo" data-l="Código"><?= e((string) $x['codigo']) ?></td>
+      <td class="<?= $x['rol'] === 'negocio' ? '' : 'codigo' ?>" data-l="<?= $x['rol'] === 'negocio' ? 'Cupones' : 'Código' ?>"><?= $x['rol'] === 'negocio' ? '<small>' . e(implode(', ', array_map(fn($id) => (string) ($tituloCupon[$id] ?? $id), (array) ($x['cupones'] ?? [])))) . '</small>' : e((string) $x['codigo']) ?></td>
       <td data-l="Usuario"><span><?= e($x['usuario']) ?><br><small><?= e(trim($x['correo'] . ' ' . $x['telefono'])) ?></small></span></td>
       <td class="num" data-l="Ventas validadas"><?= $x['rol'] === 'vendedor' ? ($v ? $v['n'] . ' · ' . dinero($v['venta']) : '0') : '—' ?></td>
       <td class="num" data-l="Comisión"><?= $x['rol'] === 'vendedor' ? dinero($v['comision'] ?? 0) : '—' ?></td>
@@ -160,5 +179,14 @@ if ($editar): ?>
   <?php endforeach; ?>
   </tbody>
 </table></div>
+<script>
+// Las casillas de cupones solo aplican al rol Negocio/Cajero
+document.querySelectorAll('select[name=rol]').forEach(function (sel) {
+  var caja = sel.form && sel.form.querySelector('.cupones-negocio');
+  if (!caja) return;
+  var ver = function () { caja.hidden = sel.value !== 'negocio'; };
+  sel.addEventListener('change', ver); ver();
+});
+</script>
 <?php
 pagina_fin();

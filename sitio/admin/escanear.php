@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/../app/panel.php';
-$u = requerir(['superadmin', 'admin']);
+$u = requerir(['superadmin', 'admin', 'negocio']);
 
 // Últimos validados por esta persona
 $mios = array_filter(coleccion('canjes'), fn($c) => ($c['validado_por'] ?? '') === $u['id']);
@@ -10,7 +10,9 @@ usort($mios, fn($a, $b) => strcmp((string) $b['validado_en'], (string) $a['valid
 $mios = array_slice($mios, 0, 8);
 
 pagina_inicio('Escanear cupón', $u);
-?>
+if ($u['rol'] === 'negocio' && !cupones_del_negocio($u)): ?>
+  <div class="flash flash--error">Tu usuario todavía no tiene cupones asignados. Pide al Superadmin que los asigne en Usuarios → Editar.</div>
+<?php endif; ?>
 <div class="escaner" data-csrf="<?= e($_SESSION['csrf']) ?>">
   <div class="camara" id="camara">
     <video id="video" playsinline muted></video>
